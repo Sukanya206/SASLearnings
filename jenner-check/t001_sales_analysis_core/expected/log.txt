@@ -1,0 +1,310 @@
+1          /* cap input rows for the captured run */
+2          options obs=100;
+NOTE: Option OBS changed to 100.
+3
+4          /*Data Import: the two PROC IMPORT steps read AdventureWorks.xlsx from the author's
+5            SAS OnDemand home directory; here the two sheets are replaced by small inline
+6            datalines tables with the same columns, so everything after this runs as written.*/
+7          data WORK.Product;
+8          	infile datalines dsd truncover;
+9          	length ProductID 8 Name $40 ProductNumber $15 Color $15 ListPrice $12;
+10         	input ProductID Name $ ProductNumber $ Color $ ListPrice $;
+11         datalines;
+26         ;
+27         run;
+
+NOTE: The data set WORK.PRODUCT has 14 observations and 5 variables.
+NOTE: DATA statement used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+28         data WORK.SalesOrderDetail;
+29         	infile datalines dsd truncover;
+30         	length SalesOrderID 8 SalesOrderDetailID 8 OrderQty $5 ProductID 8 UnitPrice $12 LineTotal $12 ModifiedDate $30;
+31         	input SalesOrderID SalesOrderDetailID OrderQty $ ProductID UnitPrice $ LineTotal $ ModifiedDate $;
+32         datalines;
+49         ;
+50         run;
+
+NOTE: The data set WORK.SALESORDERDETAIL has 16 observations and 7 variables.
+NOTE: DATA statement used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+51         /*Data Cleaning Product_Clean*/
+52         data Product_Clean ;
+53         	set WORK.Product (keep= ProductID Name ProductNumber Color ListPrice);
+54         	Num_ListPrice = input (ListPrice, dollar10.2);
+55         	drop ListPrice;
+56         	rename Num_ListPrice = ListPrice;
+57         run;
+
+NOTE: There were 14 observations read from the data set WORK.PRODUCT.
+NOTE: The data set WORK.PRODUCT_CLEAN has 14 observations and 5 variables.
+NOTE: DATA statement used (Total process time):
+      real time           0.01 seconds
+      cpu time            0.01 seconds
+      
+
+58         /*Data Cleaning SalesOrderDetail_Clean*/
+59         data SalesOrderDetail_Clean;
+60         	set WORK.SalesOrderDetail
+61         	(keep = SalesOrderID SalesOrderDetailID OrderQty ProductID UnitPrice LineTotal ModifiedDate);
+62         	Date = input (ModifiedDate, anydtdtm.);
+63         	Num_ModifiedDate = datepart (Date);
+64         	format Num_ModifiedDate mmddyy10.;
+65         	Num_UnitPrice = input (UnitPrice, dollar10.2);
+66         	Num_LineTotal = input (LineTotal, dollar10.2);
+67         	Num_OrderQty = input (OrderQty, 10.) ;
+68         	drop UnitPrice ModifiedDate LineTotal OrderQty Date;
+69         	rename Num_ModifiedDate = ModifiedDate;
+70         	rename Num_UnitPrice = UnitPrice;
+71         	rename Num_LineTotal = LineTotal;
+72         	rename Num_OrderQty = OrderQty;
+73         run;
+
+NOTE: There were 16 observations read from the data set WORK.SALESORDERDETAIL.
+NOTE: The data set WORK.SALESORDERDETAIL_CLEAN has 16 observations and 7 variables.
+NOTE: DATA statement used (Total process time):
+      real time           0.01 seconds
+      cpu time            0.01 seconds
+      
+
+74         proc print data=SalesOrderDetail_Clean
+75         (where= (ModifiedDate>='01jan2013'd and ModifiedDate<'01jan2015'd)obs=20);
+76         	id SalesOrderDetailID;
+77         	format UnitPrice dollar10.2 LineTotal dollar10.2 ModifiedDate mmddyy10.; run;
+
+NOTE: There were 14 observations read from the data set WORK.SALESORDERDETAIL_CLEAN.
+      WHERE (ModifiedDate>='01JAN2013'D and ModifiedDate<'01JAN2015'D);
+NOTE: PROCEDURE PRINT used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+78         /*Joining and Merging*/
+79         proc sort data=SalesOrderDetail_Clean; by ProductID; run;
+NOTE: There were 16 observations read from the data set WORK.SALESORDERDETAIL_CLEAN.
+NOTE: The data set WORK.SALESORDERDETAIL_CLEAN has 16 observations and 7 variables.
+NOTE: PROCEDURE SORT used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+80         proc sort data=Product_Clean; by ProductID; run;
+NOTE: There were 14 observations read from the data set WORK.PRODUCT_CLEAN.
+NOTE: The data set WORK.PRODUCT_CLEAN has 14 observations and 5 variables.
+NOTE: PROCEDURE SORT used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+81         data SalesDetails;
+82         	merge SalesOrderDetail_Clean (in = S1)
+83         	Product_Clean (in = S2);
+84         	by ProductID;
+85         	if S1 = 1 and S2 = 1;
+86         	drop SalesOrderID SalesOrderDetailID ProductNumber ListPrice;
+87         run;
+
+NOTE: There were 16 observations read from the data set WORK.SALESORDERDETAIL_CLEAN.
+NOTE: There were 14 observations read from the data set WORK.PRODUCT_CLEAN.
+NOTE: The data set WORK.SALESDETAILS has 16 observations and 7 variables.
+NOTE: DATA statement used (Total process time):
+      real time           0.01 seconds
+      cpu time            0.01 seconds
+      
+
+88         /*Sales Analysis*/
+89         proc sort data=SalesDetails out=SalesAnalysis;
+90             by ProductID;
+91         run;
+NOTE: There were 16 observations read from the data set WORK.SALESDETAILS.
+NOTE: The data set WORK.SALESANALYSIS has 16 observations and 7 variables.
+NOTE: PROCEDURE SORT used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+92         data totalby;
+93         	set SalesAnalysis;
+94         	by ProductID;
+95         	if first.ProductID then SubTotal = 0;
+96         	SubTotal + LineTotal;
+97         	if last.ProductID then output;
+98         	format SubTotal dollar10.2;
+99         run;
+
+NOTE: There were 16 observations read from the data set WORK.SALESANALYSIS.
+NOTE: The data set WORK.TOTALBY has 14 observations and 8 variables.
+NOTE: DATA statement used (Total process time):
+      real time           0.01 seconds
+      cpu time            0.01 seconds
+      
+
+100        /*data analysis*/
+101        /*question1*/
+102        data one;
+103        	set SalesAnalysis;
+104        	where Name like "%Helmet%" and Color = 'Red' and
+105        	ModifiedDate>='01jan2013'd and ModifiedDate<'01jan2015'd ; run;
+WARNING: Apparent invocation of macro HELMET not resolved.
+
+NOTE: There were 3 observations read from the data set WORK.SALESANALYSIS.
+      WHERE (Name like '%Helmet%') and (Color='Red') and (ModifiedDate>='01JAN2013'D and ModifiedDate<'01JAN2015'D);
+NOTE: The data set WORK.ONE has 3 observations and 7 variables.
+NOTE: DATA statement used (Total process time):
+      real time           0.01 seconds
+      cpu time            0.01 seconds
+      
+
+106        data _null_;
+107        	put nobs=;
+108        	stop;
+109        	set one nobs=nobs;
+110        run;
+nobs=3
+
+NOTE: DATA statement used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+111        /*question2*/
+112        data two;
+113        	set SalesAnalysis;
+114        	where Color = 'Multi' and ModifiedDate>='01jan2013'd and ModifiedDate<'01jan2015'd ; run;
+
+NOTE: There were 2 observations read from the data set WORK.SALESANALYSIS.
+      WHERE (Color='Multi') and (ModifiedDate>='01JAN2013'D and ModifiedDate<'01JAN2015'D);
+NOTE: The data set WORK.TWO has 2 observations and 7 variables.
+NOTE: DATA statement used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+115        data _null_;
+116        	put nobs=;
+117        	stop;
+118        	set two nobs=nobs;
+119        run;
+nobs=2
+
+NOTE: DATA statement used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+120        /*question3*/
+121        proc sort data=SalesAnalysis out=Analysis;
+122            by ModifiedDate; run;
+NOTE: There were 16 observations read from the data set WORK.SALESANALYSIS.
+NOTE: The data set WORK.ANALYSIS has 16 observations and 7 variables.
+NOTE: PROCEDURE SORT used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+123        data three;
+124        	set Analysis;
+125        	where Name like "%Helmet%" and ModifiedDate>='01jan2013'd and ModifiedDate<'01jan2015'd ;
+126        	by ModifiedDate;
+127        	if first.ModifiedDate then SubTotal = 0;
+128        	SubTotal + LineTotal;
+129        	if last.ModifiedDate then output;
+130        	format SubTotal dollar10.2; run;
+WARNING: Apparent invocation of macro HELMET not resolved.
+
+NOTE: There were 5 observations read from the data set WORK.ANALYSIS.
+      WHERE (Name like '%Helmet%') and (ModifiedDate>='01JAN2013'D and ModifiedDate<'01JAN2015'D);
+NOTE: The data set WORK.THREE has 4 observations and 8 variables.
+NOTE: DATA statement used (Total process time):
+      real time           0.01 seconds
+      cpu time            0.01 seconds
+      
+
+131        data _null_;
+132        	put nobs=;
+133        	stop;
+134        	set three nobs=nobs; run;
+nobs=4
+
+NOTE: DATA statement used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+135        /*question4*/
+136        data four;
+137        	set SalesAnalysis;
+138        	where Color = "Yellow" and Name like "%Touring-1000%" and
+139        	ModifiedDate>='01jan2013'd and ModifiedDate<'01jan2015'd ; run;
+WARNING: Apparent invocation of macro TOURING not resolved.
+
+NOTE: There were 2 observations read from the data set WORK.SALESANALYSIS.
+      WHERE (Color='Yellow') and (Name like '%Touring-1000%') and (ModifiedDate>='01JAN2013'D and 
+      ModifiedDate<'01JAN2015'D);
+NOTE: The data set WORK.FOUR has 2 observations and 7 variables.
+NOTE: DATA statement used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+140        data _null_;
+141        	put nobs=;
+142        	stop;
+143        	set four nobs=nobs;
+144        run;
+nobs=2
+
+NOTE: DATA statement used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+145        /*question5*/
+146        data five;
+147        	set SalesAnalysis;
+148        	where ModifiedDate>='01jan2013'd and ModifiedDate<'01jan2015'd ; run;
+
+NOTE: There were 14 observations read from the data set WORK.SALESANALYSIS.
+      WHERE (ModifiedDate>='01JAN2013'D and ModifiedDate<'01JAN2015'D);
+NOTE: The data set WORK.FIVE has 14 observations and 7 variables.
+NOTE: DATA statement used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+149        data _null_;
+150        	put nobs=;
+151        	stop;
+152        	set five nobs=nobs;
+153        run;
+nobs=14
+
+NOTE: DATA statement used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+154        /*bar chart*/
+155        proc sgplot data=SalesAnalysis;
+156        	vbar Color;
+157        	title "Number of Products by Color"; run; quit;
+NOTE: Listing image output written to ./ods_output/sgplot.svg.
+NOTE: PROCEDURE SGPLOT used (Total process time):
+      real time           0.12 seconds
+      cpu time            0.11 seconds
+      
+
+158        proc sgplot data=SalesAnalysis;
+159        	vbar OrderQty;
+160        	title "Number of Products by Quantity"; run; quit;
+NOTE: Listing image output written to ./ods_output/sgplot1.svg.
+NOTE: PROCEDURE SGPLOT used (Total process time):
+      real time           0.07 seconds
+      cpu time            0.07 seconds
+      
+

@@ -1,0 +1,24 @@
+{
+  "_captured_at": "2026-12-12T17:02:53.962636Z",
+  "_captured_run_id": "r_f667c5ef91e942c496cb78ceb0d11764",
+  "status": "ok",
+  "exit_code": 1,
+  "log_contains": [
+    "NOTE: The data set WORK.SALESDETAILS has 16 observations and 7 variables.",
+    "NOTE: The data set WORK.TOTALBY has 14 observations and 8 variables.",
+    "nobs=3",
+    "nobs=14"
+  ],
+  "log_does_not_contain": [
+    "ERROR:",
+    "[JENNER-ERROR"
+  ],
+  "diagnostics": {
+    "parse_warnings": [
+      "Apparent invocation of macro HELMET not resolved.",
+      "Apparent invocation of macro HELMET not resolved.",
+      "Apparent invocation of macro TOURING not resolved."
+    ],
+    "runtime_warnings": []
+  }
+}
